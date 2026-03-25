@@ -1,0 +1,4 @@
+/**
+ * Full important safety / legal notice. Shown on About & legal and can be reused elsewhere.
+ */
+export const IMPORTANT_SAFETY_NOTICE_TEXT = `Important safety notice: MenuSafe uses artificial intelligence to estimate allergen content from menu images and cannot guarantee accuracy. AI can misread menus, miss handwritten specials, or fail to detect allergens not visually listed. Menu ingredients change without notice. Cross-contamination may occur in kitchens regardless of listed ingredients. Restaurant-provided information on this platform is self-reported and not independently verified or tested by MenuSafe. Always confirm allergen information directly with restaurant staff before ordering. MenuSafe is an informational tool only. It is not a certified allergen testing service, a medical device, or a substitute for professional medical advice. Use of this app does not guarantee your safety. By using MenuSafe you assume all responsibility for your food choices.`;
