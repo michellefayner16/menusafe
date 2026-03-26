@@ -1,6 +1,6 @@
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
-import { FREE_SCANS_PER_MONTH, isProStatus, startOfUtcMonthIso } from "@/lib/subscription";
+import { FREE_SCANS_PER_MONTH, isProUser, startOfUtcMonthIso } from "@/lib/subscription";
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 
@@ -67,16 +67,19 @@ export async function POST(request: Request) {
 
   let allergens: string[] = [];
   let subscriptionStatus = "free";
+  let profileForPro: { subscription_status?: string | null; is_pro?: boolean | null } | null = null;
+
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("allergens, subscription_status")
+      .select("allergens, subscription_status, is_pro")
       .eq("id", user.id)
       .maybeSingle();
     allergens = (profile?.allergens as string[] | null) ?? [];
     subscriptionStatus = (profile?.subscription_status as string | null) ?? "free";
+    profileForPro = profile as { subscription_status?: string | null; is_pro?: boolean | null };
 
-    if (!isProStatus(subscriptionStatus)) {
+    if (!isProUser(profileForPro)) {
       const monthStart = startOfUtcMonthIso();
       const { count, error: countErr } = await supabase
         .from("scans")
@@ -104,7 +107,7 @@ export async function POST(request: Request) {
   const dataUrl = `data:${mime};base64,${buffer.toString("base64")}`;
 
   const openai = new OpenAI({ apiKey });
-  const proDetail = isProStatus(subscriptionStatus);
+  const proDetail = isProUser(profileForPro);
   const systemPrompt = buildSystemPrompt(allergens, proDetail);
 
   let text: string;

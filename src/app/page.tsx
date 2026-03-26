@@ -39,6 +39,7 @@ export default function Home() {
             <PagePill href="/profile" label="Profile" />
             <PagePill href="/results" label="Results" />
             <PagePill href="/history" label="History" />
+            <PagePill href="/pricing" label="Pricing" />
           </nav>
         </section>
 

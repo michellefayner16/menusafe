@@ -3,7 +3,7 @@
 import { MobileShell } from "@/components/mobile-shell";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
-import { isProStatus } from "@/lib/subscription";
+import { isProUser } from "@/lib/subscription";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -34,10 +34,10 @@ export function ProfileClient() {
       }
       const { data: profile } = await supabase
         .from("profiles")
-        .select("subscription_status")
+        .select("subscription_status, is_pro")
         .eq("id", user.id)
         .maybeSingle();
-      setTier(isProStatus(profile?.subscription_status as string | undefined) ? "pro" : "free");
+      setTier(isProUser(profile as { subscription_status?: string; is_pro?: boolean }) ? "pro" : "free");
     })();
   }, []);
 

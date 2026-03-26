@@ -1,3 +1,4 @@
+import { appOrigin } from "@/lib/app-origin";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
@@ -10,39 +11,50 @@ function getStripe() {
   return new Stripe(key);
 }
 
-function appOrigin(request: Request) {
-  const env = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (env) return env.replace(/\/$/, "");
-  const host = request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") ?? "http";
-  if (host) return `${proto}://${host}`;
-  return "http://localhost:3000";
-}
-
+/**
+ * Body: { plan: "week" | "month" } — maps to STRIPE_PRICE_PRO_WEEKLY / STRIPE_PRICE_PRO_MONTHLY
+ * Or: { priceId: "price_..." } — use a Stripe Price ID directly (must be a recurring price you created).
+ */
 export async function POST(request: Request) {
   const stripe = getStripe();
   if (!stripe) {
     return NextResponse.json({ error: "Stripe is not configured (STRIPE_SECRET_KEY)." }, { status: 500 });
   }
 
+  const priceWeekly = process.env.STRIPE_PRICE_PRO_WEEKLY?.trim();
   const priceMonthly = process.env.STRIPE_PRICE_PRO_MONTHLY?.trim();
-  const priceYearly = process.env.STRIPE_PRICE_PRO_YEARLY?.trim();
-  if (!priceMonthly || !priceYearly) {
-    return NextResponse.json(
-      { error: "Set STRIPE_PRICE_PRO_MONTHLY and STRIPE_PRICE_PRO_YEARLY in .env.local." },
-      { status: 500 },
-    );
-  }
 
-  let body: { plan?: string };
+  let body: { plan?: string; priceId?: string };
   try {
-    body = (await request.json()) as { plan?: string };
+    body = (await request.json()) as { plan?: string; priceId?: string };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const plan = body.plan === "year" ? "year" : "month";
-  const priceId = plan === "year" ? priceYearly : priceMonthly;
+  let priceId: string | undefined;
+  if (body.priceId && typeof body.priceId === "string" && body.priceId.startsWith("price_")) {
+    priceId = body.priceId;
+  } else {
+    const plan = body.plan === "week" ? "week" : body.plan === "month" ? "month" : null;
+    if (!plan) {
+      return NextResponse.json(
+        { error: 'Send { plan: "week" | "month" } or { priceId: "price_..." }.' },
+        { status: 400 },
+      );
+    }
+    priceId = plan === "week" ? priceWeekly : priceMonthly;
+    if (!priceId) {
+      return NextResponse.json(
+        {
+          error:
+            plan === "week"
+              ? "Set STRIPE_PRICE_PRO_WEEKLY in .env.local (Stripe Dashboard → Products → weekly price ID)."
+              : "Set STRIPE_PRICE_PRO_MONTHLY in .env.local (Stripe Dashboard → Products → monthly price ID).",
+        },
+        { status: 500 },
+      );
+    }
+  }
 
   const supabase = await createClient();
   const {
@@ -62,7 +74,7 @@ export async function POST(request: Request) {
       payment_method_types: ["card"],
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: `${origin}/profile?checkout=success`,
-      cancel_url: `${origin}/scan?checkout=cancel`,
+      cancel_url: `${origin}/pricing?checkout=cancel`,
       customer_email: user.email ?? undefined,
       client_reference_id: user.id,
       metadata: { user_id: user.id },
@@ -75,7 +87,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Checkout session missing URL." }, { status: 500 });
     }
 
-    return NextResponse.json({ url: session.url });
+    return NextResponse.json({ url: session.url, sessionId: session.id });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Stripe error.";
     return NextResponse.json({ error: message }, { status: 502 });
